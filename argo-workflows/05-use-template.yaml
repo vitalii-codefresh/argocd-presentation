@@ -1,0 +1,54 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: ci-pipeline-
+spec:
+  entrypoint: pipeline
+  arguments:
+    parameters:
+      - name: image
+        value: "myapp:v1.2.3"
+      - name: env
+        value: "staging"
+
+  templates:
+    - name: pipeline
+      inputs:
+        parameters:
+          - name: image
+          - name: env
+      dag:
+        tasks:
+          - name: build
+            templateRef:
+              name: ci-templates
+              template: build
+            arguments:
+              parameters:
+                - name: image
+                  value: "{{inputs.parameters.image}}"
+
+          - name: test
+            dependencies: [build]
+            templateRef:
+              name: ci-templates
+              template: test
+            arguments:
+              parameters:
+                - name: digest
+                  value: "{{tasks.build.outputs.parameters.digest}}"
+
+          - name: deploy
+            dependencies: [test]
+            templateRef:
+              name: ci-templates
+              template: deploy
+            arguments:
+              parameters:
+                - name: digest
+                  value: "{{tasks.build.outputs.parameters.digest}}"
+                - name: env
+                  value: "{{inputs.parameters.env}}"
+
+#  kubectl apply -f argo-workflows/04-workflow-template.yaml
+# argo submit argo-workflows/05-use-template.yaml -n argo --watch -p image=alpine.3.23 -p env=prod

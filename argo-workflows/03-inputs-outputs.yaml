@@ -1,0 +1,76 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: io-demo-
+spec:
+  entrypoint: main
+
+  arguments:
+    parameters:
+      - name: name
+        value: "Jonny"
+
+  templates:
+    - name: main
+      inputs:
+        parameters:
+          - name: name
+      dag:
+        tasks:
+
+          - name: gen-number
+            template: random-number
+
+          - name: greet
+            template: greeting
+            dependencies: [gen-number]
+            arguments:
+              parameters:
+                - name: who
+                  value: "{{inputs.parameters.name}}"
+                - name: lucky
+                  value: "{{tasks.gen-number.outputs.parameters.value}}"
+
+          - name: print-final
+            template: echo
+            dependencies: [greet]
+            arguments:
+              parameters:
+                - name: msg
+                  value: "FINAL >>> {{tasks.greet.outputs.result}}"
+
+    - name: random-number
+      script:
+        image: alpine:3.23
+        command: [sh]
+        source: |
+          NUM=$((RANDOM % 100))
+          echo "generatt number: $NUM"
+          echo -n "$NUM" > /tmp/value.txt
+      outputs:
+        parameters:
+          - name: value
+            valueFrom:
+              path: /tmp/value.txt
+
+    - name: greeting
+      inputs:
+        parameters:
+          - name: who
+          - name: lucky
+      script:
+        image: alpine:3.23
+        command: [sh]
+        # stdout (till 256kb), available `.outputs.result`
+        source: |
+          echo "Hi there {{inputs.parameters.who}}! your number: {{inputs.parameters.lucky}}"
+
+    - name: echo
+      inputs:
+        parameters: [{name: msg}]
+      container:
+        image: alpine:3.23
+        command: [sh, -c]
+        args: ["echo '{{inputs.parameters.msg}}'"]
+
+# argo submit argo-workflows/03-inputs-outputs.yaml -n argo --watch -p name=cf-Vitalii

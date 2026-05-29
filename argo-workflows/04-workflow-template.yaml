@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: ci-templates
+  namespace: argo
+spec:
+  templates:
+    - name: build
+      inputs:
+        parameters:
+          - name: image
+            value: "myapp:dev"
+      script:
+        image: alpine:3.23
+        command: [sh]
+        source: |
+          echo "building {{inputs.parameters.image}}"
+          echo -n "{{inputs.parameters.image}}@sha256:abc123" > /tmp/digest
+      outputs:
+        parameters:
+          - name: digest
+            valueFrom:
+              path: /tmp/digest
+    - name: test
+      inputs:
+        parameters: [{name: digest}]
+      container:
+        image: alpine:3.23
+        command: [sh, -c]
+        args: ["echo 'testing {{inputs.parameters.digest}}'"]
+    - name: deploy
+      inputs:
+        parameters: [{name: digest}, {name: env}]
+      container:
+        image: alpine:3.23
+        command: [sh, -c]
+        args: ["echo 'deploying {{inputs.parameters.digest}} -> {{inputs.parameters.env}}'"]
+
+# kubectl apply -f argo-workflows/04-workflow-template.yaml
+# kubectl get workflowtemplate -n argo

@@ -1,0 +1,1 @@
+kubectl argo rollouts set image simple-rollout webserver-simple=kostiscodefresh/gitops-canary-app:v3.0

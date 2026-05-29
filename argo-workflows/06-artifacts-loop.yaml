@@ -1,0 +1,58 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: artifacts-loop-
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      dag:
+        tasks:
+
+          - name: produce
+            template: produce-file
+
+          # 2) Loop: iteration of step1
+          - name: consume
+            dependencies: [produce]
+            template: consume-file
+            arguments:
+              artifacts:
+                - name: data
+                  from: "{{tasks.produce.outputs.artifacts.report}}"
+              parameters:
+                - name: tag
+                  value: "{{item}}"
+            withItems: ["alpha", "beta", "gamma"]   # parallel run
+
+    - name: produce-file
+      container:
+        image: alpine:3.19
+        command: [sh, -c]
+        args:
+          - |
+            mkdir -p /out
+            echo "report generated $(date)" > /out/report.txt
+            echo "line2: random int $RANDOM" >> /out/report.txt
+            cat /out/report.txt
+      outputs:
+        artifacts:
+          - name: report
+            path: /out/report.txt
+
+    - name: consume-file
+      inputs:
+        parameters: [{name: tag}]
+        artifacts:
+          - name: data
+            path: /in/report.txt
+      container:
+        image: alpine:3.19
+        command: [sh, -c]
+        args:
+          - |
+            echo "=== consumer [{{inputs.parameters.tag}}] ==="
+            cat /in/report.txt
+
+# argo submit argo-workflows/06-artifacts-loop.yaml -n argo --watch
+# should be configured artifact
